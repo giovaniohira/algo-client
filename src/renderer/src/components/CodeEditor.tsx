@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import type { EditorProps } from '@monaco-editor/react'
-import { ensureMonaco, monacoLanguage, setupMonaco } from '../lib/monaco-setup'
+import { ensureMonaco, ensureMonacoForLang, monacoLanguage, setupMonaco } from '../lib/monaco-setup'
 import { editorHighlightOptions } from '../lib/monaco-theme'
 
 type EditorComponent = ComponentType<EditorProps>
@@ -17,14 +17,14 @@ export function CodeEditor({ lang, code, onChange }: Props) {
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      await ensureMonaco()
+      await ensureMonacoForLang(lang)
       const { default: MonacoEditor } = await import('@monaco-editor/react')
       if (!cancelled) setEditor(() => MonacoEditor)
     })()
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [lang])
 
   if (!Editor) {
     return (

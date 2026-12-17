@@ -21,7 +21,8 @@
     "sync-problems": "tsx scripts/sync-problems.ts",
     "export-logos": "tsx scripts/export-logos.ts",
     "dist": "npm run export-logos && npm run build && electron-builder",
-    "dist:win": "npm run export-logos && npm run build && electron-builder --win --publish never"
+    "dist:win": "npm run export-logos && npm run build && electron-builder --win --publish never",
+    "bench": "tsx scripts/bench.ts"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

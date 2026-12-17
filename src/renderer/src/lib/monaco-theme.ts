@@ -193,18 +193,17 @@ export const editorHighlightOptions = {
   padding: { top: 12, bottom: 12 },
   renderLineHighlight: 'line' as const,
   cursorBlinking: 'smooth' as const,
-  cursorSmoothCaretAnimation: 'on' as const,
-  smoothScrolling: true,
-  bracketPairColorization: { enabled: true, independentColorPoolPerBracketType: true },
+  smoothScrolling: false,
+  bracketPairColorization: { enabled: false },
   guides: {
-    bracketPairs: true,
-    bracketPairsHorizontal: 'active' as const,
-    indentation: true,
-    highlightActiveIndentation: true
+    bracketPairs: false,
+    bracketPairsHorizontal: false,
+    indentation: false,
+    highlightActiveIndentation: false
   },
-  matchBrackets: 'always' as const,
-  occurrencesHighlight: 'singleFile' as const,
-  selectionHighlight: true,
-  renderWhitespace: 'selection' as const,
-  colorDecorators: true
+  matchBrackets: 'near' as const,
+  occurrencesHighlight: 'off' as const,
+  selectionHighlight: false,
+  renderWhitespace: 'none' as const,
+  colorDecorators: false
 }

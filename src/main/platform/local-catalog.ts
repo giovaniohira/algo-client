@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { existsSync, readFileSync } from 'fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync } from 'fs'
 import { join } from 'path'
 import { catalogPath as userCatalogPath, readCatalogFile, type Catalog } from './catalog-sync'
 
@@ -32,6 +32,57 @@ export type LocalSummary = {
 let catalogCache: LocalCatalogFile | null | undefined
 let summariesCache: LocalSummary[] | null = null
 let tagOptionsCache: Array<{ name: string; slug: string }> | null = null
+let slugsCache: string[] | null = null
+let catalogMetaCache: { total: number; syncedAt: string | null } | null | undefined
+
+function readCatalogHead(path: string, max = 8192): string {
+  const fd = openSync(path, 'r')
+  try {
+    const buf = Buffer.alloc(max)
+    const n = readSync(fd, buf, 0, max, 0)
+    return buf.toString('utf-8', 0, n)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function parseCatalogMeta(path: string): { total: number; syncedAt: string | null } | null {
+  const head = readCatalogHead(path)
+  const totalMatch = head.match(/"total"\s*:\s*(\d+)/)
+  if (!totalMatch) return null
+  const syncedMatch = head.match(/"syncedAt"\s*:\s*"([^"]+)"/)
+  return { total: Number(totalMatch[1]), syncedAt: syncedMatch?.[1] ?? null }
+}
+
+function getCatalogMeta(): { total: number; syncedAt: string | null } | null {
+  if (catalogMetaCache !== undefined) return catalogMetaCache
+  const path = resolveCatalogPath()
+  if (!path) {
+    catalogMetaCache = null
+    return null
+  }
+  try {
+    catalogMetaCache = parseCatalogMeta(path)
+  } catch {
+    catalogMetaCache = null
+  }
+  return catalogMetaCache
+}
+
+function sortedSlugsPath(): string | null {
+  const userPath = userCatalogPath()
+  const dir = join(userPath, '..')
+  const userSlugs = join(dir, 'catalog-slugs.json')
+  if (existsSync(userSlugs)) return userSlugs
+  const bundled = join(
+    app.isPackaged ? process.resourcesPath : process.cwd(),
+    'data',
+    'problems',
+    'catalog-slugs.json'
+  )
+  if (existsSync(bundled)) return bundled
+  return null
+}
 
 function bundledCatalogPath(): string {
   const root = app.isPackaged ? process.resourcesPath : process.cwd()
@@ -48,11 +99,15 @@ function resolveCatalogPath(): string | null {
 
 export function invalidateCatalogCache(): void {
   catalogCache = undefined
+  catalogMetaCache = undefined
   summariesCache = null
   tagOptionsCache = null
+  slugsCache = null
 }
 
 export function getCatalogSyncedAt(): string | null {
+  const meta = getCatalogMeta()
+  if (meta) return meta.syncedAt
   const path = resolveCatalogPath()
   if (!path) return null
   const catalog = readCatalogFile(path) as Catalog | null
@@ -60,11 +115,22 @@ export function getCatalogSyncedAt(): string | null {
 }
 
 export function loadSortedSlugs(): string[] {
+  if (slugsCache) return slugsCache
+  const path = sortedSlugsPath()
+  if (path) {
+    try {
+      slugsCache = JSON.parse(readFileSync(path, 'utf-8')) as string[]
+      return slugsCache
+    } catch {
+      slugsCache = null
+    }
+  }
   const catalog = getCatalog()
   if (!catalog) return []
-  return Object.values(catalog.problems)
+  slugsCache = Object.values(catalog.problems)
     .sort((a, b) => Number(a.id) - Number(b.id))
     .map((p) => p.slug)
+  return slugsCache
 }
 
 function getCatalog(): LocalCatalogFile | null {
@@ -102,6 +168,8 @@ export function warmLocalCatalog(): void {
 }
 
 export function getLocalTotal(): number {
+  const meta = getCatalogMeta()
+  if (meta) return meta.total
   const catalog = getCatalog()
   if (!catalog) return 0
   return catalog.total || Object.keys(catalog.problems).length

@@ -5,7 +5,8 @@ const assets = join('out', 'renderer', 'assets')
 const files = readdirSync(assets)
 const js = files.filter((f) => f.endsWith('.js'))
 
-const workers = js.filter((f) => /editor\.worker|ts\.worker/.test(f))
+const workers = js.filter((f) => /editor\.worker/.test(f))
+const tsWorker = js.filter((f) => /ts\.worker/.test(f))
 const langs = js.filter((f) => /^(python|javascript|typescript|java|cpp|go|rust)-/.test(f))
 const removed = js.filter((f) =>
   /css\.worker|html\.worker|json\.worker|abap|solidity|freemarker/.test(f)
@@ -17,9 +18,9 @@ const mainEntry = entryChunks
   .sort((a, b) => a.size - b.size)[0]
 
 const checks = [
-  workers.length === 2,
+  workers.length === 1,
   workers.some((f) => f.startsWith('editor.worker')),
-  workers.some((f) => f.startsWith('ts.worker')),
+  tsWorker.length === 0,
   langs.length === 7,
   removed.length === 0,
   Boolean(monacoEntry),
@@ -29,6 +30,7 @@ const checks = [
 if (!checks.every(Boolean)) {
   console.error('monaco bundle check failed', {
     workers,
+    tsWorker,
     langs: langs.map((f) => f.split('-')[0]),
     removed,
     monacoEntry,

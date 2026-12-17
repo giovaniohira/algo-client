@@ -1,9 +1,8 @@
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
-import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
 
+// ponytail: no ts.worker — syntax highlighting only; saves ~80–120 MB at runtime
 self.MonacoEnvironment = {
-  getWorker(_, label) {
-    if (label === 'typescript' || label === 'javascript') return new tsWorker()
+  getWorker() {
     return new editorWorker()
   }
 }

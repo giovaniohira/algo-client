@@ -16,7 +16,6 @@ import { ProblemSidebar } from './components/ProblemSidebar'
 import { loadDraft, saveDraft } from './lib/drafts'
 import { ensureFirstLogin, latestDraftTouch, recordSubmission, touchDraft } from './lib/recent'
 import { isSessionError, isLoginCancelled } from './lib/session'
-import { ensureMonaco } from './lib/monaco-setup'
 import { useSplitResize } from './lib/split-resize'
 import { parseExampleTestcases, paramNamesFromSnippet } from './lib/test-cases'
 
@@ -78,10 +77,6 @@ export default function App() {
     measure: (rect, _, y) => rect.bottom - y
   })
 
-  useEffect(() => {
-    if (profile) void ensureMonaco()
-  }, [profile])
-
   const refreshCatalogMeta = useCallback(async () => {
     if (!hasApi()) return
     const client = api()
@@ -138,8 +133,7 @@ export default function App() {
 
   useEffect(() => {
     void checkAuth()
-    void refreshCatalogMeta()
-  }, [checkAuth, refreshCatalogMeta])
+  }, [checkAuth])
 
   useEffect(() => {
     if (!hasApi()) return

@@ -237,6 +237,10 @@ export async function syncCatalogToPath(
 
     mkdirSync(join(destPath, '..'), { recursive: true })
     writeFileSync(destPath, JSON.stringify(catalog, null, 2))
+    const sortedSlugs = Object.values(problems)
+      .sort((a, b) => Number(a.id) - Number(b.id))
+      .map((p) => p.slug)
+    writeFileSync(join(join(destPath, '..'), 'catalog-slugs.json'), JSON.stringify(sortedSlugs))
     return catalog
   } finally {
     syncing = false

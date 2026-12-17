@@ -2,11 +2,49 @@ import { app, BrowserWindow, ipcMain, nativeImage, safeStorage, session } from '
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { registerIpcHandlers } from './ipc'
-import { warmLocalCatalog, invalidateCatalogCache, getLocalTotal, getCatalogSyncedAt } from './platform/local-catalog'
+import { invalidateCatalogCache, getLocalTotal, getCatalogSyncedAt } from './platform/local-catalog'
 import { maybeSyncCatalog, STALE_MS } from './platform/catalog-sync'
 import { applyZoom, attachZoomShortcuts, loadZoomFactor } from './zoom'
 
+// ponytail: trim Chromium baseline RAM (spare renderer + bfcache)
+app.commandLine.appendSwitch(
+  'disable-features',
+  'SpareRendererForSitePerProcess,BackForwardCache,CalculateNativeWinOcclusion'
+)
+
 const isDev = !app.isPackaged
+const benchMode = process.env.ALGO_BENCH === '1'
+const benchStart = benchMode ? process.hrtime.bigint() : 0n
+
+function reportBenchMetrics(startupMs: number): void {
+  const sumMetric = <T>(pick: (m: Electron.ProcessMetric) => T | undefined, add: (a: T, b: T) => T, zero: T): T =>
+    app.getAppMetrics().reduce((acc, m) => {
+      const v = pick(m)
+      return v == null ? acc : add(acc, v)
+    }, zero)
+
+  setTimeout(() => {
+    const ramKb = sumMetric((m) => m.memory?.workingSetSize, (a, b) => a + b, 0)
+    const cpuSamples: number[] = []
+    let n = 0
+
+    const sampleCpu = (): void => {
+      cpuSamples.push(sumMetric((m) => m.cpu?.percentCPUUsage, (a, b) => a + b, 0))
+      n += 1
+      if (n < 5) {
+        setTimeout(sampleCpu, 1000)
+        return
+      }
+      const avgCpu = cpuSamples.reduce((a, b) => a + b, 0) / cpuSamples.length
+      console.log(`ALGO_BENCH:startup_ms=${startupMs.toFixed(0)}`)
+      console.log(`ALGO_BENCH:idle_ram_mb=${(ramKb / 1024).toFixed(0)}`)
+      console.log(`ALGO_BENCH:idle_cpu_pct=${avgCpu.toFixed(1)}`)
+      app.quit()
+    }
+
+    sampleCpu()
+  }, 12_000)
+}
 
 function windowIcon(): Electron.NativeImage | undefined {
   const path = app.isPackaged
@@ -37,7 +75,6 @@ async function autoSyncCatalog(): Promise<void> {
       return { missing: total === 0, stale: total > 0 && stale }
     }, broadcastCatalogProgress)
     invalidateCatalogCache()
-    warmLocalCatalog()
     broadcastCatalogDone()
   } catch {
     // ponytail: stale/missing catalog keeps bundled copy; user can retry manually
@@ -59,13 +96,18 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: true
     }
   })
 
   mainWindow.on('ready-to-show', () => {
     applyZoom(mainWindow, loadZoomFactor())
     mainWindow.show()
+    if (benchMode) {
+      reportBenchMetrics(Number(process.hrtime.bigint() - benchStart) / 1e6)
+    }
   })
 
   attachZoomShortcuts(mainWindow, (factor) => {
@@ -86,7 +128,6 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  warmLocalCatalog()
   registerIpcHandlers()
   createWindow()
   void autoSyncCatalog()

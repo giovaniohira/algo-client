@@ -26,7 +26,6 @@ function wireCodeTabs(root: HTMLElement): () => void {
 }
 
 async function highlightCodeBlocks(root: HTMLElement): Promise<void> {
-  const monaco = await ensureMonaco()
   const blocks = root.querySelectorAll<HTMLElement>('.solution-code-panel, .solution-code-single')
   await Promise.all(
     Array.from(blocks).map(async (panel) => {
@@ -34,6 +33,7 @@ async function highlightCodeBlocks(root: HTMLElement): Promise<void> {
       if (!code || code.dataset.highlighted === '1') return
       const text = code.textContent ?? ''
       const lang = langToMonaco(panel.dataset.lang ?? 'text')
+      const monaco = await ensureMonaco(lang)
       code.innerHTML = await monaco.editor.colorize(text, lang, {})
       code.dataset.highlighted = '1'
     })
