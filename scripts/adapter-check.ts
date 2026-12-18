@@ -1,4 +1,4 @@
-import { outcomeFromResult } from '../src/main/platform/adapter'
+import { mapCheckResult, outcomeFromResult, questionStatus, runStatusLookup } from '../src/main/platform/adapter'
 import { formatSolutionContent } from '../src/main/platform/solution-content'
 
 function assert(cond: boolean, msg: string): void {
@@ -28,5 +28,26 @@ const multiHtml = formatSolutionContent(multi)
 assert(multiHtml.includes('solution-code-tabs'), 'code tabs')
 assert(multiHtml.includes('Python'), 'python tab')
 assert(multiHtml.includes('Java'), 'java tab')
+
+// run check: LeetCode pads per-case arrays with a trailing empty entry
+const run = mapCheckResult({
+  state: 'SUCCESS',
+  total_testcases: 2,
+  code_answer: ['1', '2', ''],
+  expected_code_answer: ['1', '3', ''],
+  std_output_list: ['', '', '']
+})
+assert(run.codeAnswer?.length === 2, 'code_answer trimmed to case count')
+assert(run.expectedAnswer?.join() === '1,3', 'expected_code_answer trimmed')
+assert(run.stdOutputList?.length === 2, 'std_output_list trimmed')
+
+// study plans: detail says PAST_SOLVED for everything; the progress query knows the current run
+assert(questionStatus('PAST_SOLVED') === 'past', 'past solved')
+assert(questionStatus('SOLVED') === 'solved', 'solved')
+assert(questionStatus('TO_DO') === 'todo', 'todo')
+const withRun = runStatusLookup([{ questions: [{ titleSlug: 'move-zeroes', status: 'SOLVED' }] }])
+assert(questionStatus(withRun({ titleSlug: 'move-zeroes', status: 'PAST_SOLVED' }).status) === 'solved', 'run status wins')
+assert(questionStatus(withRun({ titleSlug: 'two-sum', status: 'PAST_SOLVED' }).status) === 'past', 'no run status keeps detail')
+assert(runStatusLookup(undefined)({ titleSlug: 'x', status: 'TO_DO' }).status === 'TO_DO', 'not joined')
 
 console.log('adapter self-check ok')

@@ -385,3 +385,16 @@
   gap: 8px;
   margin-left: auto;
 }
+
+.app-workspace .output-status {
+  margin-left: auto;
+  margin-right: 10px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.app-workspace .problem-nav {
+  flex-wrap: wrap;
+  min-width: 0;
+}

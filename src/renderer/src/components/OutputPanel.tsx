@@ -20,6 +20,8 @@ interface Props {
   collapsed?: boolean
   onCollapsedChange?: (collapsed: boolean) => void
   runTick?: number
+  /** right side of the header, e.g. `draft saved · Ln 8, Col 32` */
+  status?: string
 }
 
 type Tab = 'testcase' | 'result'
@@ -76,7 +78,8 @@ export function OutputPanel({
   starterCode = '',
   collapsed: collapsedProp,
   onCollapsedChange,
-  runTick = 0
+  runTick = 0,
+  status
 }: Props) {
   const [collapsedLocal, setCollapsedLocal] = useState(false)
   const collapsed = collapsedProp ?? collapsedLocal
@@ -148,10 +151,7 @@ export function OutputPanel({
 
   // Per-case view only for a plain Run with answers back from the judge.
   // LeetCode pads code_answer with a trailing empty entry; total_testcases is the real count.
-  const answers = (!isSubmit && !detail ? runResult?.codeAnswer ?? [] : []).slice(
-    0,
-    runResult?.totalTestcases ?? undefined
-  )
+  const answers = !isSubmit && !detail ? runResult?.codeAnswer ?? [] : []
   const caseCount = answers.length
   const caseOk = (i: number) => runResult?.compareResult?.[i] === '1'
   const shownCase = Math.min(resultCase, Math.max(caseCount - 1, 0))
@@ -197,6 +197,7 @@ export function OutputPanel({
             result
           </button>
         </div>
+        {status && <span className="output-status">{status}</span>}
         <button
           type="button"
           className="btn btn-ghost btn-sm output-collapse"

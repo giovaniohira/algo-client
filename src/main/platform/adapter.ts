@@ -35,22 +35,28 @@ function parseRuntimeMs(raw: unknown): number | undefined {
   return Number.isFinite(n) ? n : undefined
 }
 
-function mapCheckResult(data: Record<string, unknown>): JudgeResult {
+/** Per-case arrays from a run check. LeetCode pads them with a trailing empty entry, so cut to the case count. */
+function perCase(raw: unknown, total: number | undefined): string[] | undefined {
+  return Array.isArray(raw) ? (raw as string[]).slice(0, total) : undefined
+}
+
+export function mapCheckResult(data: Record<string, unknown>): JudgeResult {
   const codeOutput = Array.isArray(data.code_output) ? (data.code_output as string[]) : undefined
+  const total = data.total_testcases != null ? Number(data.total_testcases) : undefined
   return {
     state: String(data.state),
     statusMsg: String(data.status_msg ?? ''),
     runSuccess: Boolean(data.run_success),
     totalCorrect: data.total_correct != null ? Number(data.total_correct) : undefined,
-    totalTestcases: data.total_testcases != null ? Number(data.total_testcases) : undefined,
+    totalTestcases: total,
     runtimeMs: parseRuntimeMs(data.status_runtime),
     statusRuntime: strField(data, 'status_runtime'),
     memoryKb: data.memory != null ? Number(data.memory) : undefined,
     statusMemory: strField(data, 'status_memory'),
     compareResult: strField(data, 'compare_result'),
-    codeAnswer: Array.isArray(data.code_answer) ? (data.code_answer as string[]) : undefined,
-    expectedAnswer: Array.isArray(data.expected_code_answer) ? (data.expected_code_answer as string[]) : undefined,
-    stdOutputList: Array.isArray(data.std_output_list) ? (data.std_output_list as string[]) : undefined,
+    codeAnswer: perCase(data.code_answer, total),
+    expectedAnswer: perCase(data.expected_code_answer, total),
+    stdOutputList: perCase(data.std_output_list, total),
     codeOutput,
     stdOutput: strField(data, 'std_output') ?? codeOutput?.join('\n'),
     lastTestcase: strField(data, 'last_testcase'),
@@ -71,7 +77,14 @@ function numField(data: Record<string, unknown>, key: string): number | undefine
 }
 
 /** Study plan / favorite list statuses: TO_DO, SOLVED, PAST_SOLVED, ATTEMPTED… */
-function questionStatus(raw: unknown): QuestionStatus {
+/** Status override from studyPlanV2ProgressDetail (current plan run), keyed by slug. */
+export function runStatusLookup(groups: Array<{ questions?: Array<Record<string, any>> }> | undefined) {
+  const runStatus = new Map<string, unknown>()
+  for (const g of groups ?? []) for (const q of g.questions ?? []) runStatus.set(q.titleSlug, q.status)
+  return (q: Record<string, any>) => (runStatus.has(q.titleSlug) ? { ...q, status: runStatus.get(q.titleSlug) } : q)
+}
+
+export function questionStatus(raw: unknown): QuestionStatus {
   const s = String(raw ?? '').toUpperCase()
   if (s.startsWith('PAST')) return 'past' // solved before (re)joining the plan
   if (s.includes('SOLVED') || s === 'FINISH' || s === 'AC') return 'solved'
@@ -421,7 +434,14 @@ export class PlatformAdapter {
     const body = (await res.json()) as { interpret_id?: string; interpret_expected_id?: string }
     const checkId = body.interpret_id ?? body.interpret_expected_id
     if (!checkId) throw new Error('Run response missing interpret_id')
-    return pollCheck(this.sess, checkId, slug)
+    const result = await pollCheck(this.sess, checkId, slug)
+    // Older responses leave expected answers out of the run check; they live in the expected check.
+    const expectedId = body.interpret_expected_id
+    if (!result.expectedAnswer && expectedId && expectedId !== checkId) {
+      const expected = await pollCheck(this.sess, expectedId, slug).catch(() => null)
+      if (expected?.codeAnswer) result.expectedAnswer = expected.codeAnswer.slice(0, result.totalTestcases)
+    }
+    return result
   }
 
   async submitCode(slug: string, questionId: number, lang: string, code: string): Promise<JudgeResult> {
@@ -520,12 +540,7 @@ export class PlatformAdapter {
       }`,
       { slug }
     ).catch(() => null)
-    const runStatus = new Map<string, unknown>()
-    for (const g of progress?.studyPlanV2ProgressDetail?.studyPlanDetail?.planSubGroups ?? []) {
-      for (const q of g.questions ?? []) runStatus.set(q.titleSlug, q.status)
-    }
-    const withRunStatus = (q: Record<string, any>) =>
-      runStatus.has(q.titleSlug) ? { ...q, status: runStatus.get(q.titleSlug) } : q
+    const withRunStatus = runStatusLookup(progress?.studyPlanV2ProgressDetail?.studyPlanDetail?.planSubGroups)
 
     return {
       slug: p.slug,

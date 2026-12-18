@@ -420,6 +420,18 @@
   object-fit: contain;
 }
 
+/* placeholder square while the icon downloads, then fade in */
+.term-badge img {
+  background: #151517;
+  opacity: 0.25;
+  transition: opacity 0.2s, background 0.2s;
+}
+
+.term-badge img.is-loaded {
+  background: none;
+  opacity: 1;
+}
+
 .term-badge-fallback {
   display: grid;
   place-items: center;

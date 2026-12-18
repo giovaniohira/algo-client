@@ -20,7 +20,7 @@ function Badge({ badge, active }: { badge: LeetCodeBadge; active: boolean }) {
   return (
     <div className="term-badge" title={badge.displayName}>
       {src ? (
-        <img src={src} alt="" />
+        <img src={src} alt="" decoding="async" onLoad={(e) => e.currentTarget.classList.add('is-loaded')} />
       ) : (
         <span className="term-badge-fallback" aria-hidden="true">★</span>
       )}

@@ -9,9 +9,10 @@ interface Props {
   lang: string
   code: string
   onChange: (value: string) => void
+  onCursor?: (line: number, col: number) => void
 }
 
-export function CodeEditor({ lang, code, onChange }: Props) {
+export function CodeEditor({ lang, code, onChange, onCursor }: Props) {
   const [Editor, setEditor] = useState<EditorComponent | null>(null)
 
   useEffect(() => {
@@ -44,6 +45,9 @@ export function CodeEditor({ lang, code, onChange }: Props) {
       beforeMount={setupMonaco}
       options={editorHighlightOptions}
       loading={null}
+      onMount={(editor) =>
+        editor.onDidChangeCursorPosition((e) => onCursor?.(e.position.lineNumber, e.position.column))
+      }
     />
   )
 }

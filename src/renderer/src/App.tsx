@@ -61,6 +61,8 @@ export default function App() {
   const [outputCollapsed, setOutputCollapsed] = useState(false)
   const [runTick, setRunTick] = useState(0)
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [cursor, setCursor] = useState({ line: 1, col: 1 })
+  const [draftSaved, setDraftSaved] = useState(true)
   const workspaceRef = useRef<HTMLDivElement>(null)
   const editorStackRef = useRef<HTMLDivElement>(null)
 
@@ -250,7 +252,11 @@ export default function App() {
     setCode(value)
     if (!problem) return
     if (draftTimer.current) clearTimeout(draftTimer.current)
-    draftTimer.current = setTimeout(() => saveDraft(problem.slug, lang, value), 400)
+    setDraftSaved(false)
+    draftTimer.current = setTimeout(() => {
+      saveDraft(problem.slug, lang, value)
+      setDraftSaved(true)
+    }, 400)
   }
 
   const handleRun = async () => {
@@ -522,7 +528,12 @@ export default function App() {
 
                   <div className="editor-stack" ref={editorStackRef}>
                     <div className="editor-wrap">
-                      <CodeEditor lang={lang} code={code} onChange={handleCodeChange} />
+                      <CodeEditor
+                        lang={lang}
+                        code={code}
+                        onChange={handleCodeChange}
+                        onCursor={(line, col) => setCursor({ line, col })}
+                      />
                     </div>
 
                     <div
@@ -549,6 +560,7 @@ export default function App() {
                         collapsed={outputCollapsed}
                         onCollapsedChange={setOutputCollapsed}
                         runTick={runTick}
+                        status={`${draftSaved ? 'draft saved' : 'editing…'} · Ln ${cursor.line}, Col ${cursor.col}`}
                       />
                     </div>
                   </div>

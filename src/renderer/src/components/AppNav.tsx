@@ -25,7 +25,7 @@ export function AppNav({ active, onNavigate }: Props) {
           aria-current={active === view ? 'page' : undefined}
           title={label}
         >
-          <span aria-hidden="true">{glyph}</span>
+          <span aria-hidden="true" data-glyph={glyph}>{glyph}</span>
         </button>
       ))}
     </nav>

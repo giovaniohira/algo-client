@@ -1657,3 +1657,9 @@
   color: var(--success);
   font-style: normal;
 }
+
+/* `~` sits small and high in monospace fonts; scale it to match the other glyphs */
+.app-nav-btn [data-glyph='~'] {
+  font-size: 22px;
+  line-height: 1;
+}
