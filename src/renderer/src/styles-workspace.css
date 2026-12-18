@@ -1,0 +1,387 @@
+/* Terminal look for the code workspace. Re-points the shared tokens, then flattens what tokens can't reach. */
+
+.app-workspace {
+  --bg: #0b0b0c;
+  --surface: #0b0b0c;
+  --surface-2: #151517;
+  --border: #1c1c1f;
+  --border-hover: #34343a;
+  --text: #f4f4f5;
+  --text-secondary: #d9d9de;
+  --text-muted: #8a8a93;
+  --accent: #ff9d00;
+  --accent-hover: #ffb340;
+  --easy: #4ade80;
+  --medium: #eab308;
+  --hard: #ef6b6b;
+  --radius: 0;
+  --radius-lg: 0;
+  background: var(--bg);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-feature-settings: normal;
+}
+
+.app-workspace :focus-visible {
+  outline: 1px solid var(--accent-hover);
+  outline-offset: 1px;
+}
+
+/* split handles: hairlines that light up amber */
+.app-workspace .split-handle {
+  background: var(--border);
+}
+
+.app-workspace .split-handle-v { width: 1px; }
+.app-workspace .split-handle-h { height: 1px; }
+
+.app-workspace .split-handle:hover,
+.app-workspace .split-handle:active {
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* problem pane */
+.app-workspace .problem-header h1 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+.app-workspace .diff-badge {
+  text-transform: lowercase;
+  font-size: 0.8rem;
+}
+
+.app-workspace .diff-badge .diff-dot { display: none; }
+.app-workspace .diff-badge.easy { color: var(--easy); }
+.app-workspace .diff-badge.medium { color: var(--medium); }
+.app-workspace .diff-badge.hard { color: var(--hard); }
+
+.app-workspace .tags { gap: 4px 14px; }
+
+.app-workspace .tag {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text-muted);
+  text-transform: lowercase;
+}
+
+.app-workspace .tag::before {
+  content: '#';
+  color: #4a4a52;
+}
+
+.app-workspace .problem-tabs {
+  gap: 2px;
+  padding-bottom: 0;
+}
+
+.app-workspace .problem-tab,
+.app-workspace .output-tab {
+  text-transform: lowercase;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+}
+
+.app-workspace .problem-tab:hover,
+.app-workspace .output-tab:hover {
+  color: var(--text-secondary);
+}
+
+.app-workspace .problem-tab.active,
+.app-workspace .output-tab.active {
+  color: var(--text);
+  background: none;
+  border-bottom-color: var(--accent);
+}
+
+.app-workspace .problem-content {
+  font-size: 0.85rem;
+  letter-spacing: 0;
+}
+
+.app-workspace .problem-content code {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent-hover);
+}
+
+.app-workspace .problem-content pre,
+.app-workspace .output-diff-block pre,
+.app-workspace .output-detail,
+.app-workspace .submission-code {
+  background: none;
+  border: 0;
+  border-left: 1px solid #26262a;
+  border-radius: 0;
+  padding: 2px 0 2px 14px;
+}
+
+.app-workspace .hints-panel,
+.app-workspace .similar-panel {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.app-workspace .hints-title,
+.app-workspace .output-label {
+  text-transform: lowercase;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.app-workspace .hints-title::before,
+.app-workspace .output-label::before {
+  content: '# ';
+}
+
+/* toolbar */
+.app-workspace .editor-toolbar {
+  min-height: 52px;
+  padding: 8px 16px;
+}
+
+.app-workspace .editor-pane {
+  background: var(--bg);
+}
+
+.app-workspace .problem-nav .btn {
+  font-size: 0.8rem;
+  padding: 6px 10px;
+}
+
+.app-workspace .nav-list-chip {
+  border-radius: 0;
+  border-color: rgba(96, 165, 250, 0.35);
+  color: #60a5fa;
+}
+
+.app-workspace .lang-select {
+  padding: 6px 10px;
+}
+
+.app-workspace .btn-run {
+  border-color: #26262a;
+  color: var(--text-secondary);
+  padding: 7px 14px;
+}
+
+.app-workspace .btn-submit {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #111;
+  font-weight: 700;
+  padding: 7px 14px;
+}
+
+.app-workspace .btn-submit:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.app-workspace .btn-kbd {
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 0.72rem;
+}
+
+.app-workspace .btn-submit .btn-kbd {
+  color: rgba(17, 17, 17, 0.7);
+}
+
+.app-workspace .btn:active:not(:disabled) {
+  transform: none;
+}
+
+/* output */
+.app-workspace .output-header {
+  padding: 0 8px 0 16px;
+}
+
+.app-workspace .testcase-case-tab,
+.app-workspace .testcase-case-add,
+.app-workspace .testcase-field-input,
+.app-workspace .output-input {
+  border-radius: 0;
+}
+
+.app-workspace .testcase-case-tab.active {
+  border-color: var(--accent-hover);
+  color: var(--accent-hover);
+  background: none;
+}
+
+.app-workspace .testcase-field-input,
+.app-workspace .output-input {
+  background: #0f0f11;
+  border-color: #26262a;
+}
+
+/* result: `$ run ✓ accepted`, case chips, aligned input/output block */
+.app-workspace .testcase-cases {
+  gap: 6px;
+}
+
+.app-workspace .testcase-case-tab,
+.app-workspace .testcase-case-add {
+  border: 1px solid #26262a;
+  background: none;
+  color: var(--text-muted);
+  padding: 2px 10px;
+  font-size: 0.78rem;
+}
+
+.app-workspace .testcase-case-tab:hover,
+.app-workspace .testcase-case-add:hover {
+  color: var(--text-secondary);
+  border-color: #34343a;
+  background: none;
+}
+
+.app-workspace .testcase-case-add {
+  width: auto;
+  height: auto;
+  border-style: dashed;
+  line-height: inherit;
+  white-space: nowrap;
+}
+
+.app-workspace .testcase-case-tab.is-fail {
+  color: var(--hard);
+}
+
+.app-workspace .testcase-case-tab.is-fail.active {
+  border-color: var(--hard);
+  color: var(--hard);
+}
+
+.app-workspace .run-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 24px;
+  font-size: 0.85rem;
+}
+
+.app-workspace .run-line {
+  margin: 0;
+}
+
+.app-workspace .run-prompt,
+.app-workspace .run-meta {
+  color: var(--text-muted);
+}
+
+.app-workspace .run-status {
+  font-weight: 700;
+}
+
+.app-workspace .run-ok { color: var(--easy); }
+.app-workspace .run-warn { color: var(--medium); }
+.app-workspace .run-bad { color: var(--hard); }
+
+.app-workspace .run-cases {
+  padding: 0;
+  border: 0;
+}
+
+.app-workspace .run-case {
+  margin: 0;
+  padding: 2px 0 2px 14px;
+  border-left: 1px solid #26262a;
+  font: inherit;
+  line-height: 1.7;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.app-workspace .run-case-label,
+.app-workspace .run-case-empty {
+  color: var(--text-muted);
+}
+
+.app-workspace .run-case-strong {
+  color: var(--text);
+}
+
+.app-workspace .run-detail {
+  color: var(--hard);
+  border-left-color: rgba(239, 107, 107, 0.4);
+}
+
+.app-workspace .run-add {
+  align-self: flex-start;
+}
+
+/* header + problem picker */
+.app-workspace .header {
+  height: 48px;
+}
+
+.app-workspace .avatar {
+  border-radius: 0;
+}
+
+.app-workspace .problem-list-panel,
+.app-workspace .filter-panel,
+.app-workspace .filter-floating,
+.app-workspace .search-input-wrap,
+.app-workspace .topic-chip,
+.app-workspace .filter-select,
+.app-workspace .filter-add,
+.app-workspace .icon-btn {
+  border-radius: 0;
+}
+
+.app-workspace .problem-list-panel {
+  background: #0d0d0f;
+  border: 1px solid #26262a;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.app-workspace .search-item.active,
+.app-workspace .search-item:hover {
+  background: #151517;
+}
+
+/* narrow editor pane: toolbar wraps instead of clipping, kbd hints go first */
+.app-workspace .editor-pane {
+  container-type: inline-size;
+}
+
+.app-workspace .editor-toolbar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.app-workspace .editor-toolbar .btn,
+.app-workspace .nav-list-chip {
+  flex-shrink: 0;
+}
+
+@container (max-width: 720px) {
+  .app-workspace .btn-kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .app-workspace .stat-pill {
+    display: none;
+  }
+}
+
+.app-workspace .editor-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}

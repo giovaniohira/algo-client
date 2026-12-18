@@ -5,6 +5,26 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- Study screen with LeetCode study plans (LeetCode 75, Top Interview 150…): per-topic progress synced from LeetCode and a "continue" shortcut
+- Study plans show problems solved before (re)joining the plan in light gray, apart from solved in the current run; progress and "continue" count only the current run
+- Prev/next follows the study plan or list a problem was opened from (shown as a chip in the editor toolbar)
+- Daily challenge and current study plan cards on Home
+- My lists: browse your LeetCode favorite lists and add/remove the current problem with the ☆ button
+- Problem page: official Editorial tab (with playground code), Notes tab synced to LeetCode notes, similar questions
+- Runtime/memory percentiles ("beats X%") on accepted submissions
+
+### Changed
+- Terminal-style redesign: Home, Study, Profile, Login, the code workspace and the side navigation use a monospace, card-free look (prompt headers, `# section` labels, ASCII progress bars)
+- Home shortcuts: `/` search, `b` browse, `r` random, `s` study, `p` profile
+- Run executes every test case at once and shows per-case results (input / output / expected / stdout)
+- Editor toolbar wraps on narrow panes instead of clipping Run/Submit
+
+### Fixed
+- Python editor failing to load after Monaco languages became lazy
+- Study plan checks now match leetcode.com: green only for problems solved in the current plan run
+- Renderer type imports pointed at a wrong path, so the UI was not type-checked
+
 ## [0.2.0] - 2026-07-10
 
 ### Added

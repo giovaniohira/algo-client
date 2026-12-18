@@ -1,17 +1,74 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
+  Editorial,
   ProblemDetail,
   SolutionArticle,
   SubmissionDetail,
   SubmissionSummary
-} from '../../../../preload/index.d'
+} from '../../../preload/index.d'
 import { api } from '../lib/api'
+import { difficultyDotTone } from '../lib/difficulty'
+import { SaveToList } from './SaveToList'
 import { SolutionContent } from './SolutionContent'
 
-type Tab = 'description' | 'solutions' | 'submissions'
+type Tab = 'description' | 'editorial' | 'solutions' | 'submissions' | 'notes'
 
 interface Props {
   problem: ProblemDetail
+  onOpenProblem: (slug: string) => void
+}
+
+const NOTE_BACKUP = 'algo-note:'
+
+/** Synced to LeetCode's per-problem note; a local copy survives failed saves. */
+function NotesPanel({ problem }: { problem: ProblemDetail }) {
+  const [text, setText] = useState(() => problem.note || localStorage.getItem(NOTE_BACKUP + problem.slug) || '')
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const pending = useRef<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const flush = () => {
+    if (timer.current) clearTimeout(timer.current)
+    const value = pending.current
+    if (value == null) return
+    pending.current = null
+    setState('saving')
+    api()
+      .saveNote(problem.slug, value)
+      .then(() => {
+        localStorage.removeItem(NOTE_BACKUP + problem.slug)
+        setState('saved')
+      })
+      .catch(() => setState('error'))
+  }
+
+  useEffect(() => flush, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onChange = (value: string) => {
+    setText(value)
+    localStorage.setItem(NOTE_BACKUP + problem.slug, value)
+    pending.current = value
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(flush, 1000)
+  }
+
+  return (
+    <div className="notes-panel">
+      <textarea
+        className="notes-input"
+        value={text}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={flush}
+        placeholder="Your notes for this problem: approach, pitfalls, complexity… Synced with your LeetCode notes."
+        spellCheck={false}
+      />
+      <span className={`notes-state is-${state}`}>
+        {state === 'saving' && 'Saving…'}
+        {state === 'saved' && 'Saved to LeetCode'}
+        {state === 'error' && 'Not synced — kept locally, will retry on next edit'}
+      </span>
+    </div>
+  )
 }
 
 function formatRelativeTime(ts: number): string {
@@ -91,7 +148,11 @@ function SolutionStats({ votes, views }: { votes: number; views: number }) {
   )
 }
 
-export function ProblemSidebar({ problem }: Props) {
+function beats(pct: number | null | undefined): string | null {
+  return pct == null ? null : `beats ${pct.toFixed(1)}%`
+}
+
+export function ProblemSidebar({ problem, onOpenProblem }: Props) {
   const [tab, setTab] = useState<Tab>('description')
   const [hintLevel, setHintLevel] = useState(0)
   const [solutions, setSolutions] = useState<SolutionArticle[] | null>(null)
@@ -99,6 +160,7 @@ export function ProblemSidebar({ problem }: Props) {
   const [selectedSolution, setSelectedSolution] = useState<SolutionArticle | null>(null)
   const [selectedSubmission, setSelectedSubmission] = useState<SubmissionSummary | null>(null)
   const [submissionDetail, setSubmissionDetail] = useState<SubmissionDetail | null>(null)
+  const [editorial, setEditorial] = useState<Editorial | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -111,6 +173,7 @@ export function ProblemSidebar({ problem }: Props) {
     setTab('description')
     setHintLevel(0)
     setSolutions(null)
+    setEditorial(null)
     setSubmissions(null)
     setSelectedSolution(null)
     setSelectedSubmission(null)
@@ -119,6 +182,15 @@ export function ProblemSidebar({ problem }: Props) {
   }, [problem.slug])
 
   useEffect(() => {
+    if (tab === 'editorial' && editorial === null) {
+      setLoading(true)
+      setError(null)
+      void api()
+        .loadEditorial(problem.slug)
+        .then(setEditorial)
+        .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load editorial'))
+        .finally(() => setLoading(false))
+    }
     if (tab === 'solutions' && solutions === null) {
       setLoading(true)
       setError(null)
@@ -137,7 +209,7 @@ export function ProblemSidebar({ problem }: Props) {
         .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load submissions'))
         .finally(() => setLoading(false))
     }
-  }, [tab, problem.slug, solutions, submissions])
+  }, [tab, problem.slug, solutions, submissions, editorial])
 
   useEffect(() => {
     if (!selectedSolution) return
@@ -162,8 +234,10 @@ export function ProblemSidebar({ problem }: Props) {
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'description', label: 'Description' },
+    { id: 'editorial', label: 'Editorial' },
     { id: 'solutions', label: 'Solutions' },
-    { id: 'submissions', label: 'Submissions' }
+    { id: 'submissions', label: 'Submissions' },
+    { id: 'notes', label: 'Notes' }
   ]
 
   return (
@@ -176,6 +250,7 @@ export function ProblemSidebar({ problem }: Props) {
           <span className="diff-dot" />
           {problem.difficulty}
         </span>
+        <SaveToList slug={problem.slug} />
       </div>
 
       <div className="tags">
@@ -231,6 +306,42 @@ export function ProblemSidebar({ problem }: Props) {
               )}
             </div>
           )}
+          {problem.similarQuestions.length > 0 && (
+            <div className="similar-panel">
+              <span className="hints-title">Similar questions</span>
+              <ul className="similar-list">
+                {problem.similarQuestions.map((q) => (
+                  <li key={q.slug}>
+                    <button type="button" className="similar-item" onClick={() => onOpenProblem(q.slug)}>
+                      <span className={`dash-diff-dot ${difficultyDotTone(q.difficulty)}`} />
+                      <span>{q.title}</span>
+                      <span className={`similar-diff ${q.difficulty.toLowerCase()}`}>{q.difficulty}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'editorial' && (
+        <div className="problem-tab-panel solution-tab-panel">
+          {loading && !editorial && <p className="muted">Loading editorial…</p>}
+          {editorial && !editorial.available && (
+            <p className="muted">
+              {editorial.paidOnly
+                ? 'The official editorial for this problem is Premium-only.'
+                : 'There is no official editorial for this problem yet.'}
+            </p>
+          )}
+          {editorial?.available && <SolutionContent html={editorial.html} />}
+        </div>
+      )}
+
+      {tab === 'notes' && (
+        <div className="problem-tab-panel">
+          <NotesPanel key={problem.slug} problem={problem} />
         </div>
       )}
 
@@ -369,10 +480,20 @@ export function ProblemSidebar({ problem }: Props) {
                       <div className="submission-detail">
                         <div className="submission-detail-meta">
                           {submissionDetail.runtimeDisplay && (
-                            <span>Runtime: {submissionDetail.runtimeDisplay}</span>
+                            <span>
+                              Runtime: {submissionDetail.runtimeDisplay}
+                              {accepted && beats(submissionDetail.runtimePercentile) && (
+                                <em className="beats"> · {beats(submissionDetail.runtimePercentile)}</em>
+                              )}
+                            </span>
                           )}
                           {submissionDetail.memoryDisplay && (
-                            <span>Memory: {submissionDetail.memoryDisplay}</span>
+                            <span>
+                              Memory: {submissionDetail.memoryDisplay}
+                              {accepted && beats(submissionDetail.memoryPercentile) && (
+                                <em className="beats"> · {beats(submissionDetail.memoryPercentile)}</em>
+                              )}
+                            </span>
                           )}
                         </div>
                         <pre className="submission-code">{submissionDetail.code}</pre>

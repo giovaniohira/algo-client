@@ -88,7 +88,13 @@ function codeTabLabel(lang: string): string {
     typescript: 'TypeScript',
     rust: 'Rust',
     csharp: 'C#',
-    'c#': 'C#'
+    'c#': 'C#',
+    c: 'C',
+    kotlin: 'Kotlin',
+    swift: 'Swift',
+    ruby: 'Ruby',
+    scala: 'Scala',
+    php: 'PHP'
   }
   return labels[key] ?? key
 }
@@ -222,5 +228,41 @@ export function formatSolutionContent(raw: string): string {
   if (!raw) return ''
   const text = unescapeLeetCodeContent(raw)
   if (isHtmlContent(text)) return text
+  return markdownToHtml(text)
+}
+
+const PLAYGROUND_IFRAME = /<iframe[^>]*playground\/([A-Za-z0-9]+)\/shared[^>]*>\s*<\/iframe>/g
+
+/** UUIDs of the code playgrounds an editorial embeds as iframes. */
+export function playgroundIds(raw: string): string[] {
+  const text = unescapeLeetCodeContent(raw)
+  return [...new Set([...text.matchAll(PLAYGROUND_IFRAME)].map((m) => m[1]))]
+}
+
+/**
+ * Official editorials are markdown with LeetCode-only extras: playground iframes (the code),
+ * video embeds, `[TOC]`, slide decks (`!?!…!?!`) and fences tagged like ```cpp [pg1-C++].
+ */
+export function formatEditorialContent(
+  raw: string,
+  codes: Record<string, Array<{ langSlug: string; code: string }>>
+): string {
+  let text = unescapeLeetCodeContent(raw)
+  text = text.replace(PLAYGROUND_IFRAME, (_, id: string) => {
+    const fences = (codes[id] ?? []).map((c) => '```' + c.langSlug + '\n' + c.code.replace(/\n$/, '') + '\n```')
+    return fences.length ? '\n' + fences.join('\n') + '\n' : ''
+  })
+  text = text
+    .replace(/<iframe[\s\S]*?<\/iframe>/g, '')
+    .replace(/^\s*\[TOC\]\s*$/gm, '')
+    .replace(/^#+\s*Video Solution\s*$/gim, '')
+    .replace(/!\?!.*?!\?!/g, '')
+    .replace(/```([\w+#]+)[ \t]*\[[^\]\n]*\]/g, '```$1')
+    // figures are relative to /problems/<slug>/, e.g. ../Figures/1071/bf1.png -> /problems/Figures/…
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt: string, url: string) =>
+      `![${alt}](${new URL(url, 'https://leetcode.com/problems/_/').href})`
+    )
+  const emptyDiv = /<div[^>]*>(\s|&nbsp;)*<\/div>/g
+  while (text.search(emptyDiv) >= 0) text = text.replace(emptyDiv, '')
   return markdownToHtml(text)
 }

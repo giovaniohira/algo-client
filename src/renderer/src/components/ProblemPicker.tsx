@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import type { ProblemDetail, ProblemSummary } from '../../../../preload/index.d'
+import type { ProblemDetail, ProblemSummary } from '../../../preload/index.d'
 import { api } from '../lib/api'
 
 type ProblemStatus = 'todo' | 'attempted' | 'solved'

@@ -185,6 +185,23 @@ export function registerIpcHandlers(): void {
     }
   })
 
+  const withAdapter =
+    <A extends unknown[], R>(fn: (adapter: Awaited<ReturnType<typeof getAdapter>>, ...args: A) => Promise<R>) =>
+    async (_e: Electron.IpcMainInvokeEvent, ...args: A): Promise<R> =>
+      fn(await getAdapter(await requireSession()), ...args)
+
+  ipcMain.handle('problem:editorial', withAdapter((a, slug: string) => a.getEditorial(slug)))
+  ipcMain.handle('problem:save-note', withAdapter((a, slug: string, content: string) => a.saveNote(slug, content)))
+  ipcMain.handle('study:plans', withAdapter((a) => a.listStudyPlans()))
+  ipcMain.handle('study:plan', withAdapter((a, slug: string) => a.getStudyPlan(slug)))
+  ipcMain.handle('study:daily', withAdapter((a) => a.getDaily()))
+  ipcMain.handle('lists:all', withAdapter((a) => a.listFavorites()))
+  ipcMain.handle('lists:questions', withAdapter((a, slug: string) => a.getFavoriteQuestions(slug)))
+  ipcMain.handle(
+    'lists:set',
+    withAdapter((a, list: string, slug: string, add: boolean) => a.setFavorite(list, slug, add))
+  )
+
   ipcMain.handle('problem:tag-options', () => loadLocalTagOptions())
 
   ipcMain.handle('catalog:status', () => {

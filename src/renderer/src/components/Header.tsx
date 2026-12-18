@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Profile } from '../../../../preload/index.d'
+import type { Profile } from '../../../preload/index.d'
 import { api } from '../lib/api'
 import { WindowControls } from './WindowControls'
 

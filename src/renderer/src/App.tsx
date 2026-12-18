@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { JudgeResult, ProblemDetail, Profile } from '../../../preload/index.d'
+import type { JudgeResult, ProblemDetail, Profile } from '../../preload/index.d'
 import { CodeEditor } from './components/CodeEditor'
 import { LoginScreen } from './components/LoginScreen'
 import { ElectronRequired } from './components/ElectronRequired'
@@ -7,6 +7,8 @@ import { Header } from './components/Header'
 import { AppNav, type AppView } from './components/AppNav'
 import { HomeScreen } from './components/HomeScreen'
 import { ProfileScreen } from './components/ProfileScreen'
+import { StudyScreen } from './components/StudyScreen'
+import { loadNavList, saveNavList, type NavList } from './lib/study'
 import { hasApi, api } from './lib/api'
 import { TitleBar } from './components/TitleBar'
 import { TitleBarBrand } from './components/TitleBarBrand'
@@ -44,6 +46,7 @@ export default function App() {
   const [problem, setProblem] = useState<ProblemDetail | null>(null)
   const [problemTotal, setProblemTotal] = useState(0)
   const [problemSlugs, setProblemSlugs] = useState<string[]>([])
+  const [navList, setNavListState] = useState<NavList | null>(loadNavList)
   const [lang, setLang] = useState('python3')
   const [code, setCode] = useState('')
   const [testInput, setTestInput] = useState('')
@@ -213,7 +216,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, profile])
 
-  const openProblem = (slug: string) => {
+  const setNavList = (list: NavList | null) => {
+    setNavListState(list)
+    saveNavList(list)
+  }
+
+  /** `list` scopes prev/next (study plan, favorite list); omit to browse the whole catalog. */
+  const openProblem = (slug: string, list?: NavList) => {
+    setNavList(list ?? null)
     setView('workspace')
     void loadProblem(slug)
   }
@@ -292,11 +302,13 @@ export default function App() {
     }
   }
 
+  const navSlugs = problem && navList?.slugs.includes(problem.slug) ? navList.slugs : problemSlugs
+
   const navigateProblem = (delta: number) => {
-    if (!problem || problemSlugs.length === 0) return
-    const idx = problemSlugs.indexOf(problem.slug)
+    if (!problem || navSlugs.length === 0) return
+    const idx = navSlugs.indexOf(problem.slug)
     if (idx < 0) return
-    const next = problemSlugs[idx + delta]
+    const next = navSlugs[idx + delta]
     if (next) void loadProblem(next)
   }
 
@@ -321,9 +333,10 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const problemIndex = problem ? problemSlugs.indexOf(problem.slug) : -1
+  const problemIndex = problem ? navSlugs.indexOf(problem.slug) : -1
   const hasPrev = problemIndex > 0
-  const hasNext = problemIndex >= 0 && problemIndex < problemSlugs.length - 1
+  const hasNext = problemIndex >= 0 && problemIndex < navSlugs.length - 1
+  const inNavList = navSlugs !== problemSlugs
 
   if (!hasApi()) {
     return <ElectronRequired />
@@ -377,10 +390,18 @@ export default function App() {
               <HomeScreen
                 profile={profile}
                 onOpenProblem={openProblem}
+                onOpenStudy={() => setView('study')}
                 onOpenProfile={() => setView('profile')}
                 onBrowse={() => setView('workspace')}
                 onRandom={openRandomProblem}
               />
+            </div>
+          )}
+
+          {view === 'study' && (
+            <div className="dash-view">
+              <TitleBar minimal />
+              <StudyScreen isPremium={profile.isPremium} onOpenProblem={openProblem} />
             </div>
           )}
 
@@ -400,7 +421,10 @@ export default function App() {
                 problem={problem}
                 busy={busy}
                 isPremium={profile.isPremium}
-                onSelect={(slug) => void loadProblem(slug)}
+                onSelect={(slug) => {
+                  setNavList(null)
+                  void loadProblem(slug)
+                }}
               >
                 {(parts) => (
                   <>
@@ -413,7 +437,7 @@ export default function App() {
               <div className="workspace screen-body" ref={workspaceRef}>
                 <aside className="sidebar" style={{ width: sidebarSplit.size }}>
                   {problem ? (
-                    <ProblemSidebar problem={problem} />
+                    <ProblemSidebar problem={problem} onOpenProblem={(slug) => void loadProblem(slug)} />
                   ) : (
                     <div className="empty-state">
                       <p>Escolha um problema no header para começar.</p>
@@ -442,7 +466,7 @@ export default function App() {
                         onClick={() => navigateProblem(-1)}
                         title="Previous problem (Alt+←)"
                       >
-                        ‹
+                        ← prev
                       </button>
                       <button
                         type="button"
@@ -451,8 +475,21 @@ export default function App() {
                         onClick={() => navigateProblem(1)}
                         title="Next problem (Alt+→)"
                       >
-                        ›
+                        next →
                       </button>
+                      {inNavList && navList && (
+                        <span className="nav-list-chip" title={`Prev/next follow ${navList.label}`}>
+                          {navList.label} · {problemIndex + 1}/{navList.slugs.length}
+                          <button
+                            type="button"
+                            className="nav-list-chip-close"
+                            onClick={() => setNavList(null)}
+                            aria-label="Stop following this list"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      )}
                     </div>
 
                     <select
@@ -468,13 +505,9 @@ export default function App() {
                       ))}
                     </select>
 
-                    <div className="spacer" />
-
+                    <div className="editor-actions">
                     <button className="btn btn-run" onClick={() => void handleRun()} disabled={!problem || busy} title="Ctrl+'">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M8 5v14l11-7z" />
-                      </svg>
-                      Run
+                      ▶ run <span className="btn-kbd">ctrl+'</span>
                     </button>
                     <button
                       className="btn btn-submit"
@@ -482,11 +515,9 @@ export default function App() {
                       disabled={!problem || busy}
                       title="Ctrl+Enter"
                     >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <path d="M20 6L9 17l-5-5" />
-                      </svg>
-                      Submit
+                      ❯ submit <span className="btn-kbd">ctrl+↵</span>
                     </button>
+                    </div>
                   </div>
 
                   <div className="editor-stack" ref={editorStackRef}>

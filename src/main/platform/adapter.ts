@@ -1,6 +1,21 @@
 import { LeetCode, Credential } from 'leetcode-query'
 import type { AccountSession } from '../auth'
-import { formatSolutionContent } from './solution-content'
+import { formatEditorialContent, formatSolutionContent, playgroundIds } from './solution-content'
+import type {
+  DailyChallenge,
+  Editorial,
+  FavoriteList,
+  JudgeResult,
+  PlanQuestion,
+  ProblemDetail,
+  QuestionStatus,
+  SimilarQuestion,
+  SolutionArticle,
+  StudyPlanCatalog,
+  StudyPlanDetail,
+  SubmissionDetail,
+  SubmissionSummary
+} from '../../preload/index.d'
 
 const BASE = 'https://leetcode.com'
 const MIN_SUBMIT_INTERVAL_MS = 2000
@@ -8,72 +23,6 @@ const STATUS_PAGE_SIZE = 100
 const STATUS_FETCH_CONCURRENCY = 6
 
 let lastSubmitAt = 0
-
-export interface ProblemDetail {
-  slug: string
-  title: string
-  difficulty: string
-  content: string
-  questionId: string
-  questionFrontendId: string
-  acRate: number | null
-  sampleTestCase: string
-  exampleTestcases: string
-  codeSnippets: Array<{ lang: string; langSlug: string; code: string }>
-  topicTags: string[]
-  hints: string[]
-}
-
-export interface SubmissionSummary {
-  id: number
-  statusDisplay: string
-  lang: string
-  runtime: string
-  memory: string
-  timestamp: number
-}
-
-export interface SubmissionDetail {
-  id: number
-  code: string
-  lang: string
-  runtimeDisplay: string
-  memoryDisplay: string
-  timestamp: number
-}
-
-export interface SolutionArticle {
-  id: number
-  title: string
-  content: string
-  viewCount: number
-  tags: string[]
-  author: string
-  voteCount: number
-}
-
-export interface JudgeResult {
-  state: string
-  statusMsg: string
-  runSuccess: boolean
-  totalCorrect?: number
-  totalTestcases?: number
-  runtimeMs?: number
-  statusRuntime?: string
-  memoryKb?: number
-  statusMemory?: string
-  compareResult?: string
-  codeAnswer?: string[]
-  codeOutput?: string[]
-  stdOutput?: string
-  lastTestcase?: string
-  expectedOutput?: string
-  runtimeError?: string
-  fullRuntimeError?: string
-  compileError?: string
-  fullCompileError?: string
-  submissionId?: string
-}
 
 function strField(data: Record<string, unknown>, key: string): string | undefined {
   const v = data[key]
@@ -100,6 +49,8 @@ function mapCheckResult(data: Record<string, unknown>): JudgeResult {
     statusMemory: strField(data, 'status_memory'),
     compareResult: strField(data, 'compare_result'),
     codeAnswer: Array.isArray(data.code_answer) ? (data.code_answer as string[]) : undefined,
+    expectedAnswer: Array.isArray(data.expected_code_answer) ? (data.expected_code_answer as string[]) : undefined,
+    stdOutputList: Array.isArray(data.std_output_list) ? (data.std_output_list as string[]) : undefined,
     codeOutput,
     stdOutput: strField(data, 'std_output') ?? codeOutput?.join('\n'),
     lastTestcase: strField(data, 'last_testcase'),
@@ -108,9 +59,54 @@ function mapCheckResult(data: Record<string, unknown>): JudgeResult {
     fullRuntimeError: strField(data, 'full_runtime_error'),
     compileError: strField(data, 'compile_error'),
     fullCompileError: strField(data, 'full_compile_error'),
-    submissionId: data.submission_id != null ? String(data.submission_id) : undefined
+    submissionId: data.submission_id != null ? String(data.submission_id) : undefined,
+    runtimePercentile: numField(data, 'runtime_percentile'),
+    memoryPercentile: numField(data, 'memory_percentile')
   }
 }
+
+function numField(data: Record<string, unknown>, key: string): number | undefined {
+  const n = data[key] == null ? NaN : Number(data[key])
+  return Number.isFinite(n) ? n : undefined
+}
+
+/** Study plan / favorite list statuses: TO_DO, SOLVED, PAST_SOLVED, ATTEMPTED… */
+function questionStatus(raw: unknown): QuestionStatus {
+  const s = String(raw ?? '').toUpperCase()
+  if (s.startsWith('PAST')) return 'past' // solved before (re)joining the plan
+  if (s.includes('SOLVED') || s === 'FINISH' || s === 'AC') return 'solved'
+  if (s.includes('ATTEMPT') || s === 'TRIED' || s === 'NOTAC') return 'attempted'
+  return 'todo'
+}
+
+function titleCaseDifficulty(d: unknown): string {
+  const s = String(d ?? '').toLowerCase()
+  return s ? s[0].toUpperCase() + s.slice(1) : ''
+}
+
+const QUESTION_FIELDS = 'titleSlug title questionFrontendId difficulty paidOnly status'
+
+function mapQuestion(q: Record<string, unknown>): PlanQuestion {
+  return {
+    slug: String(q.titleSlug),
+    title: String(q.title ?? q.titleSlug),
+    frontendId: String(q.questionFrontendId ?? ''),
+    difficulty: titleCaseDifficulty(q.difficulty),
+    paidOnly: Boolean(q.paidOnly),
+    status: questionStatus(q.status)
+  }
+}
+
+function parseSimilar(raw: string | null | undefined): SimilarQuestion[] {
+  try {
+    const rows = JSON.parse(raw || '[]') as Array<{ titleSlug: string; title: string; difficulty: string }>
+    return rows.map((r) => ({ slug: r.titleSlug, title: r.title, difficulty: r.difficulty }))
+  } catch {
+    return []
+  }
+}
+
+let planCatalogCache: StudyPlanCatalog[] | null = null
 
 function headers(sess: AccountSession, slug?: string): Record<string, string> {
   const h: Record<string, string> = {
@@ -301,7 +297,10 @@ export class PlatformAdapter {
       exampleTestcases: q.exampleTestcases ?? q.sampleTestCase ?? '',
       codeSnippets: q.codeSnippets,
       topicTags: q.topicTags.map((t) => t.name),
-      hints: q.hints ?? []
+      hints: q.hints ?? [],
+      similarQuestions: parseSimilar(q.similarQuestions),
+      // LeetCode stores notes as "[1071. Title](/problems/slug/) text" and re-adds the link on save
+      note: (q.note ?? '').replace(/^\[[^\]]*\]\(\/problems\/[^)]*\)\s?/, '')
     }
   }
 
@@ -344,6 +343,8 @@ export class PlatformAdapter {
       lang: s.lang?.verboseName ?? s.lang?.name ?? '',
       runtimeDisplay: s.runtimeDisplay ?? '',
       memoryDisplay: s.memoryDisplay ?? '',
+      runtimePercentile: s.runtimePercentile ?? null,
+      memoryPercentile: s.memoryPercentile ?? null,
       timestamp: s.timestamp
     }
   }
@@ -439,7 +440,218 @@ export class PlatformAdapter {
     if (!res.ok) throw new Error(`Submit failed: HTTP ${res.status}`)
     const body = (await res.json()) as { submission_id?: number }
     if (!body.submission_id) throw new Error('Submit response missing submission_id')
-    return pollCheck(this.sess, body.submission_id, slug)
+    const result = await pollCheck(this.sess, body.submission_id, slug)
+    if (result.statusMsg === 'Accepted' && result.runtimePercentile == null) {
+      try {
+        const detail = await this.client.submission(body.submission_id)
+        result.runtimePercentile = detail.runtimePercentile ?? undefined
+        result.memoryPercentile = detail.memoryPercentile ?? undefined
+      } catch {
+        // ponytail: percentiles are a nice-to-have; the verdict already arrived
+      }
+    }
+    return result
+  }
+
+  private async gql<T = Record<string, unknown>>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+    const res = (await this.client.graphql({ query, variables })) as {
+      data?: T
+      errors?: Array<{ message: string }>
+    }
+    if (res.errors?.length && !res.data) throw new Error(res.errors[0].message)
+    if (!res.data) throw new Error('Empty response from LeetCode')
+    return res.data
+  }
+
+  async listStudyPlans(): Promise<StudyPlanCatalog[]> {
+    if (planCatalogCache) return planCatalogCache
+    const { studyPlanV2Catalogs } = await this.gql<{
+      studyPlanV2Catalogs: Array<{ slug: string; name: string }>
+    }>('query { studyPlanV2Catalogs { slug name } }')
+    const catalogs = await Promise.all(
+      studyPlanV2Catalogs.map(async (c) => {
+        const data = await this.gql<{
+          studyPlansV2ByCatalog: { studyPlans: Array<Record<string, unknown>> }
+        }>(
+          `query plans($slug: String!) {
+            studyPlansV2ByCatalog(catalogSlug: $slug, offset: 0, limit: 50) {
+              studyPlans { slug name highlight questionNum premiumOnly }
+            }
+          }`,
+          { slug: c.slug }
+        )
+        return {
+          slug: c.slug,
+          name: c.name,
+          plans: data.studyPlansV2ByCatalog.studyPlans.map((p) => ({
+            slug: String(p.slug),
+            name: String(p.name),
+            highlight: String(p.highlight ?? ''),
+            questionNum: Number(p.questionNum ?? 0),
+            premiumOnly: Boolean(p.premiumOnly)
+          }))
+        }
+      })
+    )
+    // interview prep (LeetCode 75, Top Interview 150…) first; the rest keep LeetCode's order
+    const rank = (c: StudyPlanCatalog) => (c.slug === 'cracking-coding-interview' ? 0 : 1)
+    planCatalogCache = catalogs.filter((c) => c.plans.length > 0).sort((a, b) => rank(a) - rank(b))
+    return planCatalogCache
+  }
+
+  async getStudyPlan(slug: string): Promise<StudyPlanDetail> {
+    const { studyPlanV2Detail: p } = await this.gql<{ studyPlanV2Detail: Record<string, any> | null }>(
+      `query plan($slug: String!) {
+        studyPlanV2Detail(planSlug: $slug) {
+          slug name highlight description premiumOnly
+          planSubGroups { slug name questions { ${QUESTION_FIELDS} } }
+        }
+      }`,
+      { slug }
+    )
+    if (!p) throw new Error(`Study plan not found: ${slug}`)
+    // studyPlanV2Detail reports every solve as PAST_SOLVED; only the progress query knows which
+    // ones count for the current plan run (the green checks on leetcode.com). Null when not joined.
+    const progress = await this.gql<{ studyPlanV2ProgressDetail: Record<string, any> | null }>(
+      `query progress($slug: String!) {
+        studyPlanV2ProgressDetail(planSlug: $slug) {
+          studyPlanDetail { planSubGroups { questions { titleSlug status } } }
+        }
+      }`,
+      { slug }
+    ).catch(() => null)
+    const runStatus = new Map<string, unknown>()
+    for (const g of progress?.studyPlanV2ProgressDetail?.studyPlanDetail?.planSubGroups ?? []) {
+      for (const q of g.questions ?? []) runStatus.set(q.titleSlug, q.status)
+    }
+    const withRunStatus = (q: Record<string, any>) =>
+      runStatus.has(q.titleSlug) ? { ...q, status: runStatus.get(q.titleSlug) } : q
+
+    return {
+      slug: p.slug,
+      name: p.name,
+      highlight: p.highlight ?? '',
+      description: p.description ?? '',
+      premiumOnly: Boolean(p.premiumOnly),
+      groups: (p.planSubGroups ?? []).map((g: Record<string, any>) => ({
+        slug: g.slug,
+        name: g.name,
+        questions: (g.questions ?? []).map((q: Record<string, any>) => mapQuestion(withRunStatus(q)))
+      }))
+    }
+  }
+
+  async getDaily(): Promise<DailyChallenge> {
+    const data = await this.gql<{
+      activeDailyCodingChallengeQuestion: Record<string, any>
+      streakCounter: { streakCount: number; currentDayCompleted: boolean } | null
+    }>(`query daily {
+      activeDailyCodingChallengeQuestion {
+        date userStatus
+        question { titleSlug title questionFrontendId difficulty acRate topicTags { name } }
+      }
+      streakCounter { streakCount currentDayCompleted }
+    }`)
+    const d = data.activeDailyCodingChallengeQuestion
+    const q = d.question
+    return {
+      date: d.date,
+      slug: q.titleSlug,
+      title: q.title,
+      frontendId: String(q.questionFrontendId),
+      difficulty: titleCaseDifficulty(q.difficulty),
+      acRate: q.acRate != null ? Number(q.acRate) : null,
+      tags: (q.topicTags ?? []).map((t: { name: string }) => t.name),
+      solved: d.userStatus === 'Finish' || Boolean(data.streakCounter?.currentDayCompleted),
+      streak: data.streakCounter?.streakCount ?? null
+    }
+  }
+
+  async listFavorites(): Promise<FavoriteList[]> {
+    const data = await this.gql<{
+      myCreatedFavoriteList: { favorites: Array<Record<string, unknown>> } | null
+      myCollectedFavoriteList: { favorites: Array<Record<string, unknown>> } | null
+    }>(`query lists {
+      myCreatedFavoriteList { favorites { slug name questionNumber isPublicFavorite } }
+      myCollectedFavoriteList { favorites { slug name questionNumber isPublicFavorite } }
+    }`)
+    const map = (collected: boolean) => (f: Record<string, unknown>) => ({
+      slug: String(f.slug),
+      name: String(f.name),
+      questionCount: Number(f.questionNumber ?? 0),
+      isPublic: Boolean(f.isPublicFavorite),
+      collected
+    })
+    return [
+      ...(data.myCreatedFavoriteList?.favorites ?? []).map(map(false)),
+      ...(data.myCollectedFavoriteList?.favorites ?? []).map(map(true))
+    ]
+  }
+
+  async getFavoriteQuestions(slug: string): Promise<PlanQuestion[]> {
+    const out: PlanQuestion[] = []
+    for (let skip = 0; ; skip += 100) {
+      const { favoriteQuestionList: page } = await this.gql<{
+        favoriteQuestionList: { questions: Array<Record<string, unknown>>; hasMore: boolean }
+      }>(
+        `query listQuestions($slug: String!, $skip: Int!) {
+          favoriteQuestionList(favoriteSlug: $slug, filter: {}, limit: 100, skip: $skip) {
+            hasMore questions { ${QUESTION_FIELDS} }
+          }
+        }`,
+        { slug, skip }
+      )
+      out.push(...page.questions.map(mapQuestion))
+      if (!page.hasMore || page.questions.length === 0) return out
+    }
+  }
+
+  async setFavorite(listSlug: string, questionSlug: string, add: boolean): Promise<void> {
+    const op = add ? 'addQuestionToFavoriteV2' : 'removeQuestionFromFavoriteV2'
+    const data = await this.gql<Record<string, { ok: boolean; error: string | null } | null>>(
+      `mutation fav($list: String!, $q: String!) { ${op}(favoriteSlug: $list, questionSlug: $q) { ok error } }`,
+      { list: listSlug, q: questionSlug }
+    )
+    const r = data[op]
+    if (!r?.ok) throw new Error(r?.error || 'Could not update list')
+  }
+
+  async getEditorial(slug: string): Promise<Editorial> {
+    const { question } = await this.gql<{
+      question: { solution: { canSeeDetail: boolean; paidOnly: boolean; content: string | null } | null }
+    }>(
+      `query editorial($slug: String!) {
+        question(titleSlug: $slug) { solution { canSeeDetail paidOnly content } }
+      }`,
+      { slug }
+    )
+    const sol = question?.solution
+    if (!sol?.content || !sol.canSeeDetail) {
+      return { available: false, paidOnly: Boolean(sol?.paidOnly), html: '' }
+    }
+    const codes: Record<string, Array<{ langSlug: string; code: string }>> = {}
+    await Promise.all(
+      playgroundIds(sol.content).map(async (uuid) => {
+        try {
+          const data = await this.gql<{ allPlaygroundCodes: Array<{ langSlug: string; code: string }> }>(
+            'query pg($uuid: String!) { allPlaygroundCodes(uuid: $uuid) { langSlug code } }',
+            { uuid }
+          )
+          codes[uuid] = data.allPlaygroundCodes ?? []
+        } catch {
+          codes[uuid] = []
+        }
+      })
+    )
+    return { available: true, paidOnly: sol.paidOnly, html: formatEditorialContent(sol.content, codes) }
+  }
+
+  async saveNote(slug: string, content: string): Promise<void> {
+    const data = await this.gql<{ updateNote: { ok: boolean } | null }>(
+      'mutation note($slug: String!, $content: String!) { updateNote(titleSlug: $slug, content: $content) { ok } }',
+      { slug, content }
+    )
+    if (!data.updateNote?.ok) throw new Error('LeetCode rejected the note')
   }
 }
 

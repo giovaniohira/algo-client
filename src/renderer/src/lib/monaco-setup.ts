@@ -18,6 +18,8 @@ export async function ensureMonaco(lang = 'python3'): Promise<MonacoModule> {
     const monaco = await import('monaco-editor')
     const { loader } = await import('@monaco-editor/react')
     loader.config({ monaco })
+    // registerEnhancedPython configures 'python', so its contribution must be registered first
+    await ensureMonacoLanguage('python')
     setupMonaco(monaco)
     await ensureMonacoLanguage(monacoLanguage(lang))
     return monaco

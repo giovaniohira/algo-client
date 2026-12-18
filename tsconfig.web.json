@@ -11,7 +11,8 @@
     "baseUrl": ".",
     "paths": {
       "@renderer/*": ["src/renderer/src/*"],
-      "monaco-editor": ["src/renderer/src/lib/monaco-entry.ts"]
+      "monaco-editor": ["src/renderer/src/lib/monaco-entry.ts"],
+      "monaco-editor/esm/vs/editor/editor.api2.js": ["node_modules/monaco-editor/esm/vs/editor/editor.api.d.ts"]
     }
   },
   "include": ["src/renderer/src/**/*", "src/preload/index.d.ts"]

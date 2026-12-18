@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import type { LeetCodeBadge, Profile } from '../../../../preload/index.d'
+import { useState } from 'react'
+import type { LeetCodeBadge, Profile } from '../../../preload/index.d'
 import { ensureFirstLogin } from '../lib/recent'
+import { DiffStats, Heatmap } from './Term'
 
 interface Props {
   profile: Profile
@@ -14,191 +15,113 @@ function badgeIconUrl(icon?: string | null): string | null {
   return `https://leetcode.com${icon.startsWith('/') ? '' : '/'}${icon}`
 }
 
-function BadgeIcon({ icon, className }: { icon?: string | null; className: string }) {
-  const src = badgeIconUrl(icon)
-  if (!src) {
-    return (
-      <span className={`${className} dash-badge-icon-fallback`} aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
-        </svg>
-      </span>
-    )
-  }
-  return <img src={src} alt="" className={className} />
-}
-
-function Donut({ easy, medium, hard }: { easy: number; medium: number; hard: number }) {
-  const total = easy + medium + hard || 1
-  const easyPct = easy / total
-  const medPct = medium / total
-  const r = 44
-  const c = 2 * Math.PI * r
-  const easyLen = c * easyPct
-  const medLen = c * medPct
-  const hardLen = c - easyLen - medLen
+function Badge({ badge, active }: { badge: LeetCodeBadge; active: boolean }) {
+  const src = badgeIconUrl(badge.icon)
   return (
-    <div className="dash-donut-wrap">
-      <svg width="120" height="120" viewBox="0 0 120 120" className="dash-donut">
-        <circle cx="60" cy="60" r={r} className="dash-donut-track" />
-        <circle
-          cx="60"
-          cy="60"
-          r={r}
-          className="dash-donut-seg tone-easy"
-          strokeDasharray={`${easyLen} ${c - easyLen}`}
-          strokeDashoffset={0}
-        />
-        <circle
-          cx="60"
-          cy="60"
-          r={r}
-          className="dash-donut-seg tone-medium"
-          strokeDasharray={`${medLen} ${c - medLen}`}
-          strokeDashoffset={-easyLen}
-        />
-        <circle
-          cx="60"
-          cy="60"
-          r={r}
-          className="dash-donut-seg tone-hard"
-          strokeDasharray={`${hardLen} ${c - hardLen}`}
-          strokeDashoffset={-(easyLen + medLen)}
-        />
-      </svg>
-      <div className="dash-donut-center">
-        <strong>{easy + medium + hard}</strong>
-      </div>
-    </div>
-  )
-}
-
-function BadgeItem({ badge, active }: { badge: LeetCodeBadge; active?: boolean }) {
-  return (
-    <div className={`dash-badge${active ? ' is-active' : ''}`} title={badge.displayName}>
-      <BadgeIcon icon={badge.icon} className="dash-badge-icon" />
-      <span className="dash-badge-name">{badge.displayName}</span>
+    <div className="term-badge" title={badge.displayName}>
+      {src ? (
+        <img src={src} alt="" />
+      ) : (
+        <span className="term-badge-fallback" aria-hidden="true">★</span>
+      )}
+      <span className="term-badge-name">{badge.displayName}</span>
+      {active && <span className="term-tag term-tag-accent">active</span>}
     </div>
   )
 }
 
 export function ProfileScreen({ profile, onLogout }: Props) {
-  const [memberSince, setMemberSince] = useState('')
+  const [memberSince] = useState(() =>
+    new Date(ensureFirstLogin()).toLocaleDateString('en-US', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    })
+  )
   const initials = profile.username.slice(0, 2).toUpperCase()
   const badges = profile.badges ?? []
   const activeBadge = profile.activeBadge?.displayName ? profile.activeBadge : null
-
-  useEffect(() => {
-    setMemberSince(
-      new Date(ensureFirstLogin()).toLocaleDateString('en-US', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-      })
-    )
-  }, [])
+  const profileUrl = `https://leetcode.com/u/${profile.username}/`
 
   return (
-    <div className="dash-page dash-profile">
-      <header className="dash-profile-hero">
-        {profile.avatarUrl ? (
-          <img className="dash-profile-avatar" src={profile.avatarUrl} alt="" />
-        ) : (
-          <div className="dash-profile-avatar dash-profile-avatar-fallback">{initials}</div>
-        )}
-        <div className="dash-profile-identity">
-          <div className="dash-profile-name-row">
-            <h1>{profile.username}</h1>
-            {profile.isPremium && <span className="dash-pill dash-pill-premium">Premium</span>}
-            {activeBadge && (
-              <span className="dash-badge-active-pill" title={activeBadge.displayName}>
-                <BadgeIcon icon={activeBadge.icon} className="dash-badge-active-img" />
-                {activeBadge.displayName}
-              </span>
+    <div className="term-page">
+      <div className="term-wrap">
+        <div className="term-head">
+          <span className="term-prompt">
+            ~/algo-client <span className="term-caret">❯</span> whoami --verbose
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginTop: 6 }}>
+            {profile.avatarUrl ? (
+              <img className="term-avatar" src={profile.avatarUrl} alt="" />
+            ) : (
+              <span className="term-avatar term-avatar-fallback" aria-hidden="true">{initials}</span>
             )}
+            <h1 className="term-h1">
+              {profile.username}
+              {profile.isPremium && <span className="term-tag term-tag-accent">premium</span>}
+              <span className="term-h1-sub">· {profile.solved.toLocaleString('en-US')} solved</span>
+            </h1>
           </div>
-          <p className="dash-profile-solved">{profile.solved.toLocaleString('en-US')} solved</p>
-          <p>Member since {memberSince}</p>
         </div>
-      </header>
 
-      <div className="dash-profile-body">
-        <div className="dash-profile-grid">
-          <section className="dash-panel">
-            <span className="dash-section-label">Solves</span>
-            <div className="dash-resolution">
-              <Donut easy={profile.solvedEasy} medium={profile.solvedMedium} hard={profile.solvedHard} />
-              <ul className="dash-resolution-legend">
-                <li>
-                  <span className="dash-diff-dot tone-easy" /> Easy <strong>{profile.solvedEasy}</strong>
-                </li>
-                <li>
-                  <span className="dash-diff-dot tone-medium" /> Medium <strong>{profile.solvedMedium}</strong>
-                </li>
-                <li>
-                  <span className="dash-diff-dot tone-hard" /> Hard <strong>{profile.solvedHard}</strong>
-                </li>
-                <li>
-                  <span className="dash-diff-dot tone-ok" /> Total <strong>{profile.solved}</strong>
-                </li>
-              </ul>
-            </div>
-          </section>
-
-          <section className="dash-panel">
-            <span className="dash-section-label">Account</span>
-            <dl className="dash-kv">
-              <div>
-                <dt>Username</dt>
-                <dd>{profile.username}</dd>
-              </div>
-              <div>
-                <dt>Plan</dt>
-                <dd>{profile.isPremium ? 'Premium' : 'Free'}</dd>
-              </div>
-              <div>
-                <dt>Status</dt>
-                <dd className="dash-kv-active">
-                  <span className="dash-status-dot tone-ok" /> Active
-                </dd>
-              </div>
+        <section className="term-cols">
+          <div className="term-section">
+            <span className="term-label"># account</span>
+            <dl className="term-kv">
+              <dt>username</dt>
+              <dd>{profile.username}</dd>
+              <dt>plan</dt>
+              <dd>{profile.isPremium ? 'premium' : 'free'}</dd>
+              <dt>rank</dt>
+              <dd>{profile.ranking > 0 ? profile.ranking.toLocaleString('en-US') : '—'}</dd>
+              <dt>member</dt>
+              <dd>since {memberSince}</dd>
+              <dt>badge</dt>
+              <dd>{activeBadge ? activeBadge.displayName : '—'}</dd>
+              <dt>status</dt>
+              <dd>
+                <span className="t-easy">●</span> signed in
+              </dd>
             </dl>
-            <div className="dash-profile-links">
-              <a
-                className="dash-link-btn"
-                href={`https://leetcode.com/u/${profile.username}/`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open on LeetCode →
-              </a>
-              <button type="button" className="dash-link-btn dash-link-danger" onClick={onLogout}>
-                Sign out
-              </button>
-            </div>
-          </section>
-        </div>
+          </div>
 
-        <section className="dash-panel">
-          <span className="dash-section-label">Badges</span>
+          <div className="term-section">
+            <span className="term-label"># solves</span>
+            <DiffStats easy={profile.solvedEasy} medium={profile.solvedMedium} hard={profile.solvedHard} />
+          </div>
+        </section>
+
+        <section className="term-section">
+          <span className="term-label"># activity, last 12 months</span>
+          <Heatmap calendar={profile.submissionCalendar} />
+        </section>
+
+        <section className="term-section">
+          <span className="term-label">
+            <span># badges</span>
+            <span>{badges.length}</span>
+          </span>
           {badges.length === 0 ? (
-            <p className="dash-badges-empty">No badges earned yet.</p>
+            <p className="term-empty">no badges yet.</p>
           ) : (
-            <div className="dash-badges-grid">
-              {badges.map((badge) => (
-                <BadgeItem
-                  key={badge.id}
-                  badge={badge}
-                  active={activeBadge?.id === badge.id}
-                />
+            <div className="term-badges">
+              {badges.map((b) => (
+                <Badge key={b.id} badge={b} active={activeBadge?.id === b.id} />
               ))}
             </div>
           )}
         </section>
-      </div>
 
-      <p className="dash-disclaimer">Unofficial client — data via LeetCode API</p>
+        <div className="term-keys">
+          <a className="term-key" href={profileUrl} target="_blank" rel="noreferrer">
+            <span className="term-accent">→</span> open on leetcode
+          </a>
+          <button type="button" className="term-key term-key-danger" onClick={onLogout}>
+            ⏻ sign out
+          </button>
+          <span className="term-keys-end">unofficial client · data via leetcode api</span>
+        </div>
+      </div>
     </div>
   )
 }

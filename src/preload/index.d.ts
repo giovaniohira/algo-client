@@ -11,6 +11,76 @@ export interface ProblemDetail {
   codeSnippets: Array<{ lang: string; langSlug: string; code: string }>
   topicTags: string[]
   hints: string[]
+  similarQuestions: SimilarQuestion[]
+  /** LeetCode's per-problem note for the signed-in user */
+  note: string
+}
+
+export interface SimilarQuestion {
+  slug: string
+  title: string
+  difficulty: string
+}
+
+export type QuestionStatus = 'solved' | 'attempted' | 'past' | 'todo'
+
+export interface PlanQuestion {
+  slug: string
+  title: string
+  frontendId: string
+  difficulty: string
+  paidOnly: boolean
+  status: QuestionStatus
+}
+
+export interface StudyPlanSummary {
+  slug: string
+  name: string
+  highlight: string
+  questionNum: number
+  premiumOnly: boolean
+}
+
+export interface StudyPlanCatalog {
+  slug: string
+  name: string
+  plans: StudyPlanSummary[]
+}
+
+export interface StudyPlanDetail {
+  slug: string
+  name: string
+  highlight: string
+  description: string
+  premiumOnly: boolean
+  groups: Array<{ slug: string; name: string; questions: PlanQuestion[] }>
+}
+
+export interface DailyChallenge {
+  date: string
+  slug: string
+  title: string
+  frontendId: string
+  difficulty: string
+  acRate: number | null
+  tags: string[]
+  solved: boolean
+  streak: number | null
+}
+
+export interface FavoriteList {
+  slug: string
+  name: string
+  questionCount: number
+  isPublic: boolean
+  /** saved from someone else (read-only) */
+  collected: boolean
+}
+
+export interface Editorial {
+  available: boolean
+  paidOnly: boolean
+  html: string
 }
 
 export interface SubmissionSummary {
@@ -28,6 +98,8 @@ export interface SubmissionDetail {
   lang: string
   runtimeDisplay: string
   memoryDisplay: string
+  runtimePercentile: number | null
+  memoryPercentile: number | null
   timestamp: number
 }
 
@@ -53,6 +125,10 @@ export interface JudgeResult {
   statusMemory?: string
   compareResult?: string
   codeAnswer?: string[]
+  /** Run only: judge's expected answer per case. */
+  expectedAnswer?: string[]
+  /** Run only: stdout per case. */
+  stdOutputList?: string[]
   codeOutput?: string[]
   stdOutput?: string
   lastTestcase?: string
@@ -62,6 +138,8 @@ export interface JudgeResult {
   compileError?: string
   fullCompileError?: string
   submissionId?: string
+  runtimePercentile?: number
+  memoryPercentile?: number
 }
 
 export interface LeetCodeBadge {
@@ -151,6 +229,14 @@ export interface AlgoClientApi {
     lang: string,
     code: string
   ) => Promise<{ result: JudgeResult; outcome: string }>
+  listStudyPlans: () => Promise<StudyPlanCatalog[]>
+  loadStudyPlan: (slug: string) => Promise<StudyPlanDetail>
+  loadDaily: () => Promise<DailyChallenge>
+  listFavorites: () => Promise<FavoriteList[]>
+  loadFavoriteQuestions: (slug: string) => Promise<PlanQuestion[]>
+  setFavorite: (listSlug: string, questionSlug: string, add: boolean) => Promise<void>
+  loadEditorial: (slug: string) => Promise<Editorial>
+  saveNote: (slug: string, content: string) => Promise<void>
   windowMinimize: () => Promise<void>
   windowToggleMaximize: () => Promise<boolean>
   windowClose: () => Promise<void>
